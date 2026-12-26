@@ -230,7 +230,15 @@ generate_3gpp_submit_pdus (MMBaseSms *self,
         mm_sms_part_set_encoding (part, encoding);
         mm_sms_part_set_number (part, mm_gdbus_sms_get_number (MM_GDBUS_SMS (self)));
         mm_sms_part_set_smsc (part, mm_gdbus_sms_get_smsc (MM_GDBUS_SMS (self)));
-        mm_sms_part_set_validity_relative (part, get_validity_relative (mm_gdbus_sms_get_validity (MM_GDBUS_SMS (self))));
+        {
+            /* Default to 7-day relative validity (TP-VP=0xAD per 3GPP TS 23.040)
+             * when the client leaves validity unset; some carrier SMSCs accept
+             * and bill SMS-SUBMIT PDUs without TP-VP but drop them before delivery. */
+            guint validity_relative = get_validity_relative (mm_gdbus_sms_get_validity (MM_GDBUS_SMS (self)));
+            if (validity_relative == 0)
+                validity_relative = 7 * 24 * 60;
+            mm_sms_part_set_validity_relative (part, validity_relative);
+        }
         mm_sms_part_set_class (part, mm_gdbus_sms_get_class (MM_GDBUS_SMS (self)));
         mm_sms_part_set_delivery_report_request (part, mm_gdbus_sms_get_delivery_report_request (MM_GDBUS_SMS (self)));
 
