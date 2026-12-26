@@ -424,6 +424,8 @@ sms_send_generic (GTask *task)
          QMI_WMS_MESSAGE_FORMAT_CDMA),
         array,
         NULL);
+    if (MM_SMS_PART_IS_3GPP ((MMSmsPart *)ctx->current->data))
+        qmi_message_wms_raw_send_input_set_sms_on_ims (input, FALSE, NULL);
 
     qmi_client_wms_raw_send (ctx->client,
                              input,
@@ -551,6 +553,8 @@ sms_send_from_storage (GTask *task)
          QMI_WMS_MESSAGE_MODE_GSM_WCDMA :
          QMI_WMS_MESSAGE_MODE_CDMA),
         NULL);
+    if (MM_SMS_PART_IS_3GPP ((MMSmsPart *)ctx->current->data))
+        qmi_message_wms_send_from_memory_storage_input_set_sms_on_ims (input, FALSE, NULL);
 
     qmi_client_wms_send_from_memory_storage (
         ctx->client,
