@@ -160,7 +160,9 @@ initialize_endpoint_info (MMPortQmi *self)
         case QMI_DATA_ENDPOINT_TYPE_UNDEFINED:
         case QMI_DATA_ENDPOINT_TYPE_HSIC:
         case QMI_DATA_ENDPOINT_TYPE_BAM_DMUX:
+#if QMI_CHECK_VERSION (1, 39, 0)
         case QMI_DATA_ENDPOINT_TYPE_ETHERNET:
+#endif
         case QMI_DATA_ENDPOINT_TYPE_UNKNOWN:
         default:
             self->priv->endpoint_interface_number = 0;
