@@ -2373,7 +2373,9 @@ mm_bearer_ip_family_from_qmi_pdp_type (QmiWdsPdpType pdp_type)
     case QMI_WDS_PDP_TYPE_IPV4_OR_IPV6:
         return MM_BEARER_IP_FAMILY_IPV4V6;
     case QMI_WDS_PDP_TYPE_PPP:
+#if QMI_CHECK_VERSION (1, 39, 0)
     case QMI_WDS_PDP_TYPE_NON_IP:
+#endif
     default:
         return MM_BEARER_IP_FAMILY_NONE;
     }
