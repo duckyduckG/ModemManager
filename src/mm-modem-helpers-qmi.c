@@ -2913,6 +2913,57 @@ mm_firmware_unique_id_to_qmi_unique_id (const gchar  *unique_id,
 /*****************************************************************************/
 
 gboolean
+mm_qmi_uim_get_card_status_find_secondary_gw (QmiMessageUimGetCardStatusOutput  *output,
+                                              guint8                            *o_slot,
+                                              GArray                           **o_aid)
+{
+    QmiMessageUimGetCardStatusOutputCardStatusCardsElement                      *card;
+    QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2 *app;
+    GArray  *cards = NULL;
+    guint16  index_gw_primary = 0xFFFF;
+    guint16  index_gw_secondary = 0xFFFF;
+    guint8   slot_i;
+    guint8   app_i;
+
+    if (!qmi_message_uim_get_card_status_output_get_card_status (
+            output,
+            &index_gw_primary,
+            NULL,
+            &index_gw_secondary,
+            NULL,
+            &cards,
+            NULL))
+        return FALSE;
+
+    if (((index_gw_primary & 0xFF00) >> 8) != 0xFF)
+        return FALSE;
+
+    slot_i = (index_gw_secondary & 0xFF00) >> 8;
+    app_i  = (index_gw_secondary & 0x00FF);
+    if (slot_i == 0xFF || app_i == 0xFF || !cards || slot_i >= cards->len)
+        return FALSE;
+
+    card = &g_array_index (cards,
+                           QmiMessageUimGetCardStatusOutputCardStatusCardsElement,
+                           slot_i);
+    if (card->card_state != QMI_UIM_CARD_STATE_PRESENT ||
+        !card->applications || app_i >= card->applications->len)
+        return FALSE;
+
+    app = &g_array_index (card->applications,
+                          QmiMessageUimGetCardStatusOutputCardStatusCardsElementApplicationsElementV2,
+                          app_i);
+    if (!app->application_identifier_value || app->application_identifier_value->len == 0)
+        return FALSE;
+
+    if (o_slot)
+        *o_slot = slot_i + 1;
+    if (o_aid)
+        *o_aid = g_array_ref (app->application_identifier_value);
+    return TRUE;
+}
+
+gboolean
 mm_qmi_uim_get_card_status_output_parse (gpointer                           log_object,
                                          QmiMessageUimGetCardStatusOutput  *output,
                                          MMModemLock                       *o_lock,

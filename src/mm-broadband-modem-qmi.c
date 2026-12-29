@@ -896,6 +896,29 @@ modem_load_unlock_required_finish (MMIfaceModem  *self,
 static void load_unlock_required_context_step (GTask *task);
 
 static void
+uim_activate_primary_gw_ready (QmiClientUim *client,
+                               GAsyncResult *res,
+                               GTask        *task)
+{
+    MMBroadbandModemQmi *self;
+    g_autoptr(QmiMessageUimChangeProvisioningSessionOutput) output = NULL;
+    g_autoptr(GError) error = NULL;
+
+    self = g_task_get_source_object (task);
+
+    output = qmi_client_uim_change_provisioning_session_finish (client, res, &error);
+    if (!output || !qmi_message_uim_change_provisioning_session_output_get_result (output, &error))
+        mm_obj_warn (self, "failed to activate Primary GW provisioning session from Secondary GW: %s",
+                     error ? error->message : "unknown error");
+    else
+        mm_obj_msg (self, "activated Primary GW provisioning session from Secondary GW");
+
+    g_task_return_new_error (task, MM_CORE_ERROR, MM_CORE_ERROR_RETRY,
+                             "Primary GW provisioning updated (retry)");
+    g_object_unref (task);
+}
+
+static void
 unlock_required_uim_get_card_status_ready (QmiClientUim *client,
                                            GAsyncResult *res,
                                            GTask        *task)
@@ -922,6 +945,36 @@ unlock_required_uim_get_card_status_ready (QmiClientUim *client,
                                                   &lock,
                                                   NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                                                   &error)) {
+        /* On DSDS hybrid-tray modems where Slot 1 is empty (e.g. microSD) and
+         * Slot 2 holds the SIM, firmware binds Slot 2 to Secondary GW and leaves
+         * Primary GW unprovisioned. Promote the Secondary GW application to
+         * Primary GW so standard single-SIM QMI operations work natively. */
+        if (g_error_matches (error, MM_MOBILE_EQUIPMENT_ERROR, MM_MOBILE_EQUIPMENT_ERROR_SIM_NOT_INSERTED)) {
+            guint8            slot = 0;
+            g_autoptr(GArray) aid = NULL;
+
+            if (mm_qmi_uim_get_card_status_find_secondary_gw (output, &slot, &aid)) {
+                g_autoptr(QmiMessageUimChangeProvisioningSessionInput) input = NULL;
+
+                mm_obj_msg (self, "Primary GW session missing; activating Primary GW on slot %u from Secondary GW", slot);
+                input = qmi_message_uim_change_provisioning_session_input_new ();
+                qmi_message_uim_change_provisioning_session_input_set_session_change (
+                    input, QMI_UIM_SESSION_TYPE_PRIMARY_GW_PROVISIONING, TRUE, NULL);
+                qmi_message_uim_change_provisioning_session_input_set_application_information (
+                    input, slot, aid, NULL);
+                qmi_client_uim_change_provisioning_session (
+                    client,
+                    input,
+                    10,
+                    NULL,
+                    (GAsyncReadyCallback) uim_activate_primary_gw_ready,
+                    task);
+                g_clear_error (&error);
+                qmi_message_uim_get_card_status_output_unref (output);
+                return;
+            }
+        }
+
         /* The device may report a SIM NOT INSERTED error if we're querying the
          * card status soon after power on. We'll let the Modem interface generic
          * logic retry loading the info a bit later if that's the case. This will

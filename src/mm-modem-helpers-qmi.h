@@ -245,6 +245,10 @@ gboolean mm_qmi_uim_get_card_status_output_parse (gpointer                      
                                                   guint                             *o_pers_retries,
                                                   GError                           **error);
 
+gboolean mm_qmi_uim_get_card_status_find_secondary_gw (QmiMessageUimGetCardStatusOutput  *output,
+                                                       guint8                            *o_slot,
+                                                       GArray                           **o_aid);
+
 /*****************************************************************************/
 /* UIM Get Configuration parsing */
 
