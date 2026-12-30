@@ -473,6 +473,7 @@ typedef enum {
     CONNECT_STEP_IP_METHOD,
     CONNECT_STEP_IPV4,
     CONNECT_STEP_WDS_CLIENT_IPV4,
+    CONNECT_STEP_BIND_SUBSCRIPTION_IPV4,
     CONNECT_STEP_BIND_DATA_PORT_IPV4,
     CONNECT_STEP_IP_FAMILY_IPV4,
     CONNECT_STEP_ENABLE_INDICATIONS_IPV4,
@@ -481,6 +482,7 @@ typedef enum {
     CONNECT_STEP_GET_CURRENT_SETTINGS_IPV4,
     CONNECT_STEP_IPV6,
     CONNECT_STEP_WDS_CLIENT_IPV6,
+    CONNECT_STEP_BIND_SUBSCRIPTION_IPV6,
     CONNECT_STEP_BIND_DATA_PORT_IPV6,
     CONNECT_STEP_IP_FAMILY_IPV6,
     CONNECT_STEP_ENABLE_INDICATIONS_IPV6,
@@ -1633,6 +1635,32 @@ bind_data_port_ready (QmiClientWds *client,
 }
 
 static void
+bind_subscription_ready (QmiClientWds *client,
+                         GAsyncResult *res,
+                         GTask        *task)
+{
+    MMBearerQmi                                    *self;
+    ConnectContext                                 *ctx;
+    g_autoptr(GError)                               error = NULL;
+    g_autoptr(QmiMessageWdsBindSubscriptionOutput)  output = NULL;
+
+    self = g_task_get_source_object (task);
+    ctx  = g_task_get_task_data (task);
+
+    g_assert (ctx->running_ipv4 || ctx->running_ipv6);
+    g_assert (!(ctx->running_ipv4 && ctx->running_ipv6));
+
+    output = qmi_client_wds_bind_subscription_finish (client, res, &error);
+    if (!output || !qmi_message_wds_bind_subscription_output_get_result (output, &error)) {
+        mm_obj_dbg (self, "couldn't bind WDS subscription (continuing): %s", error->message);
+    }
+
+    /* Keep on */
+    ctx->step++;
+    connect_context_step (task);
+}
+
+static void
 bind_mux_data_port_ready (QmiClientWds *client,
                           GAsyncResult *res,
                           GTask        *task)
@@ -2065,6 +2093,22 @@ connect_context_step (GTask *task)
         ctx->step++;
     } /* fall through */
 
+    case CONNECT_STEP_BIND_SUBSCRIPTION_IPV4: {
+        g_autoptr(QmiMessageWdsBindSubscriptionInput) input = NULL;
+
+        /* Ensure the WDS client is bound to the active Primary subscription on DSDS modems */
+        mm_obj_dbg (self, "binding IPv4 WDS client to primary subscription");
+        input = qmi_message_wds_bind_subscription_input_new ();
+        qmi_message_wds_bind_subscription_input_set_subscription_id (input, QMI_SUBSCRIPTION_TYPE_PRIMARY, NULL);
+        qmi_client_wds_bind_subscription (ctx->client_ipv4,
+                                          input,
+                                          10,
+                                          g_task_get_cancellable (task),
+                                          (GAsyncReadyCallback)bind_subscription_ready,
+                                          task);
+        return;
+    }
+
     case CONNECT_STEP_BIND_DATA_PORT_IPV4:
         /* If SIO port given, bind client to it */
         if (!ctx->sio_port_failed && ctx->endpoint.sio_port != QMI_SIO_PORT_NONE) {
@@ -2209,6 +2253,22 @@ connect_context_step (GTask *task)
         ctx->client_ipv6 = QMI_CLIENT_WDS (client);
         ctx->step++;
     } /* fall through */
+
+    case CONNECT_STEP_BIND_SUBSCRIPTION_IPV6: {
+        g_autoptr(QmiMessageWdsBindSubscriptionInput) input = NULL;
+
+        /* Ensure the WDS client is bound to the active Primary subscription on DSDS modems */
+        mm_obj_dbg (self, "binding IPv6 WDS client to primary subscription");
+        input = qmi_message_wds_bind_subscription_input_new ();
+        qmi_message_wds_bind_subscription_input_set_subscription_id (input, QMI_SUBSCRIPTION_TYPE_PRIMARY, NULL);
+        qmi_client_wds_bind_subscription (ctx->client_ipv6,
+                                          input,
+                                          10,
+                                          g_task_get_cancellable (task),
+                                          (GAsyncReadyCallback)bind_subscription_ready,
+                                          task);
+        return;
+    }
 
     case CONNECT_STEP_BIND_DATA_PORT_IPV6:
         /* If SIO port given, bind client to it */
